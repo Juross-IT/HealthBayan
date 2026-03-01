@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HealthBayan+ | Patients</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <span class="brand">HealthBayan+</span>
+    <div>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="patients.html">Patients</a>
+      <span class="text-muted" style="color: rgba(255,255,255,0.9); margin-left: 1rem;" id="userName"></span>
+      <a href="#" id="logoutLink">Logout</a>
+    </div>
+  </nav>
+  <main class="container">
+    <div class="flex" style="justify-content: space-between; margin-bottom: 1rem;">
+      <h1>Patients</h1>
+      <button type="button" id="btnAddPatient">+ Add Patient</button>
+    </div>
+    <div class="card mb-2">
+      <div class="flex" style="gap: 0.75rem; flex-wrap: wrap;">
+        <input type="search" id="search" placeholder="Search by name or ID" style="max-width: 240px; margin-bottom: 0;">
+        <select id="filterCategory" style="width: auto; max-width: 160px; margin-bottom: 0;">
+          <option value="">All categories</option>
+          <option value="child">Child</option>
+          <option value="maternal">Maternal</option>
+          <option value="elderly">Elderly</option>
+        </select>
+        <button type="button" id="btnSearch" class="btn">Search</button>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>DOB</th><th>Gender</th><th>Category</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="patientList">
+          <tr><td colspan="5" class="text-muted">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- Modal: Add/Edit Patient -->
+  <div id="modalPatient" style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 10; align-items: center; justify-content: center; padding: 1rem;">
+    <div class="card" style="max-width: 420px; width: 100%;">
+      <h2 id="modalPatientTitle">Add Patient</h2>
+      <form id="formPatient">
+        <input type="hidden" id="patientId" name="patient_id">
+        <label for="name">Full name *</label>
+        <input type="text" id="name" name="name" required>
+        <label for="dob">Date of birth</label>
+        <input type="date" id="dob" name="dob">
+        <label for="gender">Gender</label>
+        <select id="gender" name="gender">
+          <option value="">—</option>
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+        </select>
+        <label for="category">Category *</label>
+        <select id="category" name="category" required>
+          <option value="">Select…</option>
+          <option value="child">Child</option>
+          <option value="maternal">Maternal</option>
+          <option value="elderly">Elderly</option>
+        </select>
+        <div class="flex mt-1">
+          <button type="submit">Save</button>
+          <button type="button" class="btn-secondary" id="btnCancelPatient">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add Visit -->
+  <div id="modalVisit" style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 10; align-items: center; justify-content: center; padding: 1rem;">
+    <div class="card" style="max-width: 420px; width: 100%;">
+      <h2>Record Visit — <span id="visitPatientName"></span></h2>
+      <form id="formVisit">
+        <input type="hidden" id="visitPatientId" name="patient_id">
+        <label for="visit_date">Visit date *</label>
+        <input type="date" id="visit_date" name="visit_date" required>
+        <label for="summary">Summary</label>
+        <input type="text" id="summary" name="summary" placeholder="Brief notes">
+        <label for="weight">Weight (kg)</label>
+        <input type="number" id="weight" name="weight" step="0.1" placeholder="Optional">
+        <label for="height">Height (cm)</label>
+        <input type="number" id="height" name="height" step="0.1" placeholder="Optional">
+        <label for="blood_pressure">Blood pressure</label>
+        <input type="text" id="blood_pressure" name="blood_pressure" placeholder="e.g. 120/80">
+        <label for="notes">Notes</label>
+        <textarea id="notes" name="notes" rows="2"></textarea>
+        <div class="flex mt-1">
+          <button type="submit">Save Visit</button>
+          <button type="button" class="btn-secondary" id="btnCancelVisit">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    async function checkAuth() {
+      const res = await fetch('/api/me');
+      if (!res.ok) { window.location.href = '/login.html'; return null; }
+      return res.json();
+    }
+    function escapeHtml(s) { if (!s) return ''; const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+    async function loadPatients() {
+      const q = document.getElementById('search').value.trim();
+      const category = document.getElementById('filterCategory').value;
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (category) params.set('category', category);
+      const res = await fetch('/api/patients?' + params);
+      const list = await res.json();
+      const tbody = document.getElementById('patientList');
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-muted">No patients found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(p => `
+        <tr>
+          <td>${escapeHtml(p.name)}</td>
+          <td>${escapeHtml(p.dob || '—')}</td>
+          <td>${escapeHtml(p.gender || '—')}</td>
+          <td><span class="badge badge-${p.category || 'child'}">${p.category || '—'}</span></td>
+          <td>
+            <button type="button" class="btn btn-secondary record-visit" data-id="${escapeHtml(p.patient_id)}" data-name="${escapeHtml(p.name)}">Record visit</button>
+          </td>
+        </tr>
+      `).join('');
+      document.querySelectorAll('.record-visit').forEach(btn => {
+        btn.onclick = () => openVisitModal(btn.dataset.id, btn.dataset.name);
+      });
+    }
+
+    const modalPatient = document.getElementById('modalPatient');
+    const modalVisit = document.getElementById('modalVisit');
+
+    document.getElementById('btnAddPatient').onclick = () => {
+      document.getElementById('modalPatientTitle').textContent = 'Add Patient';
+      document.getElementById('formPatient').reset();
+      document.getElementById('patientId').value = '';
+      modalPatient.style.display = 'flex';
+    };
+    document.getElementById('btnCancelPatient').onclick = () => { modalPatient.style.display = 'none'; };
+    document.getElementById('formPatient').onsubmit = async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('patientId').value;
+      const payload = {
+        name: document.getElementById('name').value.trim(),
+        dob: document.getElementById('dob').value || null,
+        gender: document.getElementById('gender').value || null,
+        category: document.getElementById('category').value
+      };
+      const url = id ? '/api/patients/' + id : '/api/patients';
+      const method = id ? 'PUT' : 'POST';
+      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!res.ok) { alert((await res.json()).error || 'Error'); return; }
+      modalPatient.style.display = 'none';
+      loadPatients();
+    };
+
+    function openVisitModal(patientId, patientName) {
+      document.getElementById('visitPatientId').value = patientId;
+      document.getElementById('visitPatientName').textContent = patientName;
+      document.getElementById('visit_date').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('formVisit').reset();
+      document.getElementById('visitPatientId').value = patientId;
+      document.getElementById('visitPatientName').textContent = patientName;
+      document.getElementById('visit_date').value = new Date().toISOString().slice(0, 10);
+      modalVisit.style.display = 'flex';
+    }
+    document.getElementById('btnCancelVisit').onclick = () => { modalVisit.style.display = 'none'; };
+    document.getElementById('formVisit').onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = {
+        patient_id: document.getElementById('visitPatientId').value,
+        visit_date: document.getElementById('visit_date').value,
+        summary: document.getElementById('summary').value.trim() || null,
+        weight: document.getElementById('weight').value ? parseFloat(document.getElementById('weight').value) : null,
+        height: document.getElementById('height').value ? parseFloat(document.getElementById('height').value) : null,
+        blood_pressure: document.getElementById('blood_pressure').value.trim() || null,
+        notes: document.getElementById('notes').value.trim() || null
+      };
+      const res = await fetch('/api/visits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!res.ok) { alert((await res.json()).error || 'Error'); return; }
+      modalVisit.style.display = 'none';
+      loadPatients();
+    };
+
+    document.getElementById('btnSearch').onclick = loadPatients;
+    document.getElementById('search').onkeydown = (e) => { if (e.key === 'Enter') loadPatients(); };
+
+    document.getElementById('logoutLink').onclick = async (e) => { e.preventDefault(); await fetch('/api/logout', { method: 'POST' }); window.location.href = '/login.html'; };
+
+    (async () => {
+      const user = await checkAuth();
+      if (!user) return;
+      document.getElementById('userName').textContent = user.name + ' (' + user.role + ')';
+      await loadPatients();
+    })();
+  </script>
+</body>
+</html>

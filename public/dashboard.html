@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HealthBayan+ | Dashboard</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <span class="brand">HealthBayan+</span>
+    <div>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="patients.html">Patients</a>
+      <span class="text-muted" style="color: rgba(255,255,255,0.9); margin-left: 1rem;" id="userName"></span>
+      <a href="#" id="logoutLink">Logout</a>
+    </div>
+  </nav>
+  <main class="container">
+    <h1>Dashboard</h1>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <h3 id="totalPatients">0</h3>
+        <p>Total Patients</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="totalVisits">0</h3>
+        <p>Total Visits</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="countChild">0</h3>
+        <p>Children</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="countMaternal">0</h3>
+        <p>Maternal</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="countElderly">0</h3>
+        <p>Elderly</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Recent Visits</h2>
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Patient</th><th>Category</th><th>Summary</th></tr>
+        </thead>
+        <tbody id="recentVisits">
+          <tr><td colspan="4" class="text-muted">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+  <script>
+    async function checkAuth() {
+      const res = await fetch('/api/me');
+      if (!res.ok) { window.location.href = '/login.html'; return null; }
+      return res.json();
+    }
+    async function loadDashboard() {
+      const user = await checkAuth();
+      if (!user) return;
+      document.getElementById('userName').textContent = user.name + ' (' + user.role + ')';
+      const dash = await fetch('/api/dashboard').then(r => r.json());
+      document.getElementById('totalPatients').textContent = dash.totalPatients;
+      document.getElementById('totalVisits').textContent = dash.totalVisits;
+      document.getElementById('countChild').textContent = dash.byCategory.child || 0;
+      document.getElementById('countMaternal').textContent = dash.byCategory.maternal || 0;
+      document.getElementById('countElderly').textContent = dash.byCategory.elderly || 0;
+      const tbody = document.getElementById('recentVisits');
+      if (!dash.recentVisits || dash.recentVisits.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-muted">No visits yet.</td></tr>';
+      } else {
+        tbody.innerHTML = dash.recentVisits.map(v => `
+          <tr>
+            <td>${v.visit_date}</td>
+            <td>${escapeHtml(v.patient_name)}</td>
+            <td><span class="badge badge-${v.patient_category || 'child'}">${v.patient_category || '—'}</span></td>
+            <td>${escapeHtml(v.summary || '—')}</td>
+          </tr>
+        `).join('');
+      }
+    }
+    function escapeHtml(s) { if (!s) return ''; const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+    document.getElementById('logoutLink').onclick = async (e) => { e.preventDefault(); await fetch('/api/logout', { method: 'POST' }); window.location.href = '/login.html'; };
+    loadDashboard();
+  </script>
+</body>
+</html>
